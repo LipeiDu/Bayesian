@@ -1,0 +1,9 @@
+{
+  "status": "PASSED",
+  "deterministic_table_rebuild": true,
+  "table_count": 121,
+  "native_source_files_hash_checked": 726,
+  "prediction_value_and_error_tokens_checked": 34080,
+  "design_file_identical_to_legacy": true,
+  "original_snapshot_modified": false
+}
