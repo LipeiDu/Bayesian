@@ -369,7 +369,15 @@ class ConcreteEmulatorConfig:
 
     @property
     def active_kernels(self) -> dict[str, Any]:
-        return self.settings["kernels"]
+        kernels = self.settings["kernels"]
+        active = kernels["active"]
+        if len(active) != len(set(active)):
+            raise ValueError("Kernel names in 'active' must be unique")
+        if sum(name in active for name in ("matern", "rbf")) != 1:
+            raise ValueError("Select exactly one of 'matern' and 'rbf' kernels")
+        if any(name not in {"matern", "rbf", "constant", "noise"} for name in active):
+            raise ValueError("Unsupported active kernel")
+        return {name: kernels[name] for name in active}
 
     @property
     def n_restarts(self) -> int:
