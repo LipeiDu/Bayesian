@@ -278,6 +278,8 @@ def read_emulators(config: EmulatorConfig) -> dict[str, Any]:
 
     with filename.open("rb") as f:
         results: dict[str, Any] = pickle.load(f)
+    if results.get("per_bin_gpr_recipe") != getattr(config, "per_bin_gpr_recipe", None):
+        raise ValueError(f"GP recipe does not match the cache {filename}. Use a fresh output directory or refit.")
     return results
 
 
@@ -386,6 +388,13 @@ class ConcreteEmulatorConfig:
     @property
     def alpha(self) -> float:
         return self.settings["GPR"]["alpha"]
+
+    @property
+    def per_bin_gpr_recipe(self) -> dict[str, Any] | None:
+        gpr = self.settings.get("GPR", {})
+        if gpr.get("independent_bins", False):
+            return {"GPR": gpr, "kernels": self.active_kernels}
+        return None
 
 
 @attrs.define

@@ -14,6 +14,7 @@ Based in part on JETSCAPE/STAT code.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,58 @@ from bayesian.emulation import base as emulation_base
 logger = logging.getLogger(__name__)
 
 _register_name = "sk_learn"
+
+
+def _white_variance(kernel) -> float:
+    if isinstance(kernel, sklearn_gaussian_process.kernels.WhiteKernel):
+        return float(kernel.noise_level)
+    if isinstance(kernel, sklearn_gaussian_process.kernels.Sum):
+        return _white_variance(kernel.k1) + _white_variance(kernel.k2)
+    return 0.0
+
+
+@dataclass
+class IndependentGPBins:
+    """Independently fitted bins with the prediction shape of one observable slice."""
+
+    models: list[sklearn_gaussian_process.GaussianProcessRegressor]
+    predict_latent: bool
+    _white_variances: np.ndarray = field(init=False, repr=False)
+
+    def __post_init__(self):
+        self._white_variances = np.array([
+            _white_variance(model.kernel_) if self.predict_latent else 0.0 for model in self.models
+        ])
+
+    def predict(self, parameters, return_std=False):
+        if not return_std:
+            return np.column_stack([model.predict(parameters) for model in self.models])
+        means, stds = zip(*(model.predict(parameters, return_std=True) for model in self.models), strict=True)
+        variance = np.column_stack(stds)**2 - self._white_variances
+        return np.column_stack(means), np.sqrt(np.maximum(variance, 0.0))
+
+
+def _configured_kernel(config):
+    active = config.active_kernels
+    kernels = sklearn_gaussian_process.kernels
+    bounds = config.analysis_config['parameterization'][config.parameterization]
+    length_scale = np.array(bounds['max']) - np.array(bounds['min'])
+    base_name = 'matern' if 'matern' in active else 'rbf'
+    base_args = active[base_name]
+    length_scale_bounds = np.outer(length_scale, base_args['length_scale_bounds_factor'])
+    if base_name == 'matern':
+        kernel = kernels.Matern(length_scale, length_scale_bounds, nu=base_args['nu'])
+    else:
+        kernel = kernels.RBF(length_scale, length_scale_bounds)
+
+    for name, args in active.items():
+        if name == 'constant':
+            kernel += kernels.ConstantKernel(args['constant_value'], args['constant_value_bounds'])
+        elif name == 'noise':
+            noise = args['args']
+            kernel += kernels.WhiteKernel(noise['noise_level'], noise['noise_level_bounds'])
+    return kernel
+
 
 ####################################################################################################################
 def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[str, Any]:
@@ -47,14 +100,26 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
 
     If PCA is disabled (config.n_pc is None):
         - Train one emulator per observable slice.
+        - With GPR.independent_bins, fit bins separately and optionally use native MC variances.
         - No transformation into PCA space is performed.
     '''
+    gpr = config.settings["GPR"]
+    recipe = config.per_bin_gpr_recipe
+    use_mc_variance = gpr.get("use_mc_variance", False)
+    predict_latent = gpr.get("predict_latent", False)
+    if recipe is not None and config.n_pc is not None:
+        raise ValueError("Independent-bin GPs require PCA to be disabled.")
+    if recipe is None and (use_mc_variance or predict_latent):
+        raise ValueError("MC training variance and latent prediction require independent-bin GPs.")
+
     # Check if emulator already exists
     if config.emulation_outputfile.exists():
         if config.force_retrain:
             config.emulation_outputfile.unlink()
             logger.info(f'Removed {config.emulation_outputfile}')
         else:
+            if recipe is not None:
+                emulation_base.read_emulators(config)
             logger.info(f'Emulators already exist: {config.emulation_outputfile} (to force retrain, set force_retrain: True)')
             return {}
 
@@ -66,41 +131,7 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
     # Get design
     design = data_IO.design_array_from_h5(config.output_dir, filename=config.observables_filename)
 
-    # Define GP kernel (covariance function)
-    min = np.array(config.analysis_config['parameterization'][config.parameterization]['min'])
-    max = np.array(config.analysis_config['parameterization'][config.parameterization]['max'])
-
-    kernel = None
-    for kernel_type, kernel_args in config.active_kernels.items():
-        if kernel_type == "matern":
-            length_scale = max - min
-            length_scale_bounds_factor = kernel_args['length_scale_bounds_factor']
-            length_scale_bounds = (np.outer(length_scale, tuple(length_scale_bounds_factor)))
-            nu = kernel_args['nu']
-            kernel = sklearn_gaussian_process.kernels.Matern(length_scale=length_scale,
-                                                             length_scale_bounds=length_scale_bounds,
-                                                             nu=nu,
-                                                            )
-        if kernel_type == 'rbf':
-            length_scale = max - min
-            length_scale_bounds_factor = kernel_args['length_scale_bounds_factor']
-            length_scale_bounds = (np.outer(length_scale, tuple(length_scale_bounds_factor)))
-            kernel = sklearn_gaussian_process.kernels.RBF(length_scale=length_scale,
-                                                          length_scale_bounds=length_scale_bounds
-                                                         )
-        if kernel_type == 'constant':
-            constant_value = kernel_args["constant_value"]
-            constant_value_bounds = kernel_args["constant_value_bounds"]
-            kernel_constant = sklearn_gaussian_process.kernels.ConstantKernel(constant_value=constant_value,
-                                                                              constant_value_bounds=constant_value_bounds
-                                                                             )
-            kernel = (kernel + kernel_constant)
-        if kernel_type == 'noise':
-            kernel_noise = sklearn_gaussian_process.kernels.WhiteKernel(
-                noise_level=kernel_args["args"]["noise_level"],
-                noise_level_bounds=kernel_args["args"]["noise_level_bounds"],
-            )
-            kernel = (kernel + kernel_noise)
+    kernel = _configured_kernel(config)
 
     # --- CASE 1: PCA is DISABLED ---
     if config.n_pc is None:
@@ -110,6 +141,30 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
         logger.info(f"Training {len(slices)} emulators")
         if slices is None:
             raise ValueError("[fit_emulator_group] PCA is off, but observable_slices is not defined.")
+
+        if recipe is not None:
+            variance = None
+            if use_mc_variance:
+                error = data_IO.predictions_matrix_from_h5(
+                    config.output_dir, filename=config.observables_filename,
+                    observable_filter=config.observable_filter, field="y_err",
+                )
+                if error.shape != Y.shape or not np.isfinite(error).all() or (error < 0).any():
+                    raise ValueError("Native MC errors must match the prediction matrix and be finite and nonnegative.")
+                variance = error**2
+            seed = gpr.get("random_seed")
+            emulators = []
+            for index, observable in enumerate(slices):
+                models = []
+                for column in range(observable.start, observable.stop):
+                    alpha = config.alpha if variance is None else config.alpha + variance[:, column]
+                    gp = sklearn_gaussian_process.GaussianProcessRegressor(
+                        kernel=kernel, alpha=alpha, n_restarts_optimizer=config.n_restarts,
+                        random_state=None if seed is None else seed + index,
+                    )
+                    models.append(gp.fit(design, Y[:, column]))
+                emulators.append(IndependentGPBins(models, predict_latent))
+            return {"emulators": emulators, "per_bin_gpr_recipe": recipe}
 
         emulators = []
         for s in slices:

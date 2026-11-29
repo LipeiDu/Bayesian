@@ -1,0 +1,100 @@
+# Corrected 40-design study recipe, using raw native simulation predictions and errors.
+# Run from the backend root. Use a fresh output directory for an independent rebuild.
+output_dir: output/reduced_soft_hard_corrected_all40
+observable_table_dir: data/emulator_input_tables/20261123/tables
+observable_config_dir: ../jetscape-analysis/config
+observables_filename: observables.h5
+initialize_observables: true
+preprocess_input_data: false
+fit_emulators: true
+run_mcmc: false
+run_closure_tests: false
+skip_inference_workflows: true
+debug_level: 0
+
+plot:
+  input_data: false
+  emulators: false
+  mcmc: false
+  qhat: false
+  closure_tests: false
+  across_analyses: false
+
+analyses:
+  reduced_soft_hard:
+    model_name: MATTER+LBT
+    parameterizations: [exponential]
+    sqrts_list: [200, 2760, 5020]
+    centrality_range: [0, 10]
+    recoil_scheme: negative_recominber
+    design_points_to_exclude: []
+    validation_indices: [0, 0]
+    parameterization:
+      exponential:
+        names: [AlphaS, nucleon_width, normalization]
+        min: [0.1, 0.5, 10.0]
+        max: [0.5, 1.5, 20.0]
+        qhat_alpha_s_parameter: AlphaS
+    cuts:
+      chjet__pt_star__R0.2: [14, 100]
+      chjet__pt_star__R0.4: [16, 100]
+    parameters:
+      emulators:
+        hadron_group:
+          emulator_name: sk_learn
+          force_retrain: false
+          n_pc: null
+          observable_list: [hadron__pt_]
+          kernels: &corrected_kernels
+            active: [matern, noise]
+            matern:
+              nu: 1.5
+              length_scale_bounds_factor: [0.01, 100]
+            noise:
+              type: white
+              args:
+                noise_level: 0.25
+                noise_level_bounds: [0.0001, 1]
+          GPR:
+            independent_bins: true
+            use_mc_variance: true
+            predict_latent: true
+            alpha: 1.0e-10
+            n_restarts: 50
+            random_seed: 314159
+        jet_group:
+          emulator_name: sk_learn
+          force_retrain: false
+          n_pc: null
+          observable_list: [jet__pt_]
+          observable_exclude_list: [pt_y_atlas, 2760__PbPb__inclusive_chjet__pt_alice]
+          kernels: *corrected_kernels
+          GPR:
+            independent_bins: true
+            use_mc_variance: true
+            predict_latent: true
+            alpha: 1.0e-10
+            n_restarts: 50
+            random_seed: 314168
+      mcmc:
+        mcmc_package: pocoMC
+        n_burn_steps: 1000
+        n_logging_steps: 10
+        n_sampling_steps: 5000
+        n_walkers: 100
+        export_hard_likelihood_samples: false
+        random_seed: 314159
+        pocoMC:
+          draw_n_prior_samples: 1024
+          n_active: 250
+          n_effective: 512
+          n_importance_samples_for_evidence: 5000
+          n_total_samples: 5000
+          sampler_type: tpcn
+        sequential_inference:
+          enabled: false
+          hard_likelihood_power: 1.0
+          soft_density_model_file: ../data/sequential_priors/projected_soft_kde_2d/kde_soft_posterior_2d.pkl
+          soft_density_model_type: gaussian_kde
+          soft_parameter_names: [nucleon_width, normalization]
+          alpha_parameter_name: AlphaS

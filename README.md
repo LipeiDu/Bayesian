@@ -28,6 +28,8 @@ The config files will specify which steps to run along with input/output paths f
 
 Compact, reproducibility-critical inputs for the reduced soft-hard study are versioned under `data/`. This includes the historical 20260401 tables, the [corrected 40-design snapshot](data/emulator_input_tables/20261123/README.md), and the validated projected-soft density artifacts. Generated emulators, chains, and posteriors remain under the ignored `output/` directory.
 
+The [corrected all-40 recipe](docs/reduced_soft_hard_corrected_all40.md) builds the MC-aware per-bin Matérn emulator and runs the hard-only and sequential KDE targets.
+
 ### To run the analysis:
 
 ```bash
