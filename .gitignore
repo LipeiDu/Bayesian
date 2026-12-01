@@ -1,0 +1,15 @@
+.DS_Store
+
+# Python
+.venv*
+.pdm-python
+__pycache__/
+
+# VScode
+*.code-workspace
+.vscode/
+
+# Local study inputs and generated results
+data/*
+!data/README.md
+output/

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Cite this software revision and the JETSCAPE analysis relevant to your use."
+title: "JETSCAPE Bayesian inference backend"
+type: software
+authors:
+  - family-names: Ehlers
+    given-names: Raymond
+  - family-names: Chen
+    given-names: Luna (Yi)
+  - family-names: Martin
+    given-names: Christal
+  - family-names: Parker
+    given-names: Cameron
+references:
+  - type: article
+    title: "Bayesian Inference analysis of jet quenching using inclusive jet and hadron suppression measurements"
+    authors:
+      - name: JETSCAPE Collaboration
+    year: 2025
+    doi: "10.1103/PhysRevC.111.054913"
+    url: "https://arxiv.org/abs/2408.08247"
