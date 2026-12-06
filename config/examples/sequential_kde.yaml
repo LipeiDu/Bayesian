@@ -56,7 +56,7 @@ analyses:
           n_importance_samples_for_evidence: 0
         sequential_inference:
           enabled: true
-          soft_density_model_file: ../../data/sequential_priors/projected_soft_kde_2d/kde_soft_posterior_2d.pkl
+          soft_density_model_type: gaussian_kde
           soft_parameter_names:
           - nucleon_width
           - normalization

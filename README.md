@@ -1,13 +1,12 @@
 # JETSCAPE Bayesian inference of QCD transport properties
 
 This repository contains analysis code to implement Bayesian inference of one of the key emergent quantities of quantum chromodynamics (QCD), the jet transverse diffusion coefficient $\hat{q}$.
-The most recent results, performing the first comprehensive analysis including hadron and jet observables, were published in [arXiv:2408.08247](https://inspirehep.net/literature/2818238).
-The initial results were published in [arXiv:2102.11337](https://inspirehep.net/literature/1847995).
+JETSCAPE analyses include the [joint hadron and jet analysis](https://inspirehep.net/literature/2818238) and the [earlier inclusive hadron analysis](https://inspirehep.net/literature/1847995).
 This codebase is a merge of a variety of Bayesian inference codebase, including the [JETSCAPE STAT](https://github.com/JETSCAPE/STAT) codebase, the [bayesian-inference](https://github.com/raymondEhlers/bayesian-Inference) codebase, etc...
 
 The end-to-end workflow consists of:
 - Simulating a physics model $f(\theta)$ at a collection of design points $\theta$ using the [JETSCAPE](https://github.com/JETSCAPE/JETSCAPE) framework – requiring $\mathcal{O}(10M)$ CPU-hours.
-- Using PCA to reduce the dimensionality of the feature space.
+- Optionally using PCA to reduce the dimensionality of the feature space.
 - Fitting Gaussian Processes to emulate the physics model at any $\theta$.
 - Sampling the posterior $P(\theta|D)$ using MCMC, with a Gaussian likelihood constructed by comparing the emulated physics model $f(\theta)$ to published experimental measurements $D$ from the Large Hadron Collider (LHC) and the Relativistic Heavy Ion Collider (RHIC).
 
@@ -22,22 +21,38 @@ The data pipeline consists of the following optional steps:
 3. Run MCMC
 4. Plot results and validation
 
-The analysis is steered by the script `steer_analysis.py`, where you can specify which parts of the pipeline you want to run, along with a config file (e.g. `jet_substructure.yaml`).
+The driver in `src/bayesian/steer_analysis.py` takes an analysis YAML file.
+The quickstart below prepares and runs the bundled
+[sequential KDE example](config/examples/sequential_kde.yaml).
 
 The config files will specify which steps to run along with input/output paths for each step, where applicable.
 
-Compact, reproducibility-critical inputs for the reduced soft-hard study are versioned under `data/`. This includes the historical 20260401 tables, the [corrected 40-design snapshot](data/emulator_input_tables/20261123/README.md), and the validated projected-soft density artifacts. Generated emulators, chains, and posteriors remain under the ignored `output/` directory.
+### Quickstart with synthetic inputs
 
-The [corrected all-40 recipe](docs/reduced_soft_hard_corrected_all40.md) builds the MC-aware per-bin Matérn emulator and runs the hard-only and sequential KDE targets.
-
-### To run the analysis:
+Use Python 3.10 and the [tested example requirements](examples/inference/requirements.txt).
+From the checkout root, create a virtual environment and run the sequential
+KDE example through the native driver:
 
 ```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r examples/inference/requirements.txt
 export PYTHONPATH="$PWD:$PWD/src"
-python -m bayesian.steer_analysis -c ./config/jet_substructure.yaml
+export MPLBACKEND=Agg OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 SLURM_CPUS_PER_TASK=1
+run=output/examples/sequential_kde
+python -m examples.inference.prepare --config config/examples/sequential_kde.yaml --output-dir "$run"
+python -m bayesian.steer_analysis -c "$run/resolved.yaml"
+python -m examples.inference.verify --output-dir "$run"
 ```
 
-Configure the software as usual for python using a virtual environment.
+The preparer generates the observations, analytic emulator, and soft-prior
+fixture. For an analysis with supplied data, use
+`python -m bayesian.steer_analysis -c /path/to/analysis.yaml`.
+
+The `jetscape-bayesian-workflows` study companion owns the corrected soft–hard
+paper recipe, input verification, and figure generation. See the
+[ownership guide](docs/development/ownership.md) for the archived study inputs
+and recipes retained on the development branch.
 
 ## Inference examples and tests
 

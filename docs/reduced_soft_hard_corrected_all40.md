@@ -1,4 +1,9 @@
-# Corrected all-40 soft–hard inference
+# Corrected all-40 Matérn sensitivity run
+
+This development-branch recipe reproduces the per-bin Matérn sensitivity
+analysis. The corrected manuscript baseline uses the explicit historical
+RBF, constant, and predictive white-noise recipe in
+`jetscape-bayesian-workflows`.
 
 The [all-40 configuration](../config/reduced_soft_hard_corrected_all40.yaml) builds from the [November 23 corrected table snapshot](../data/emulator_input_tables/20261123/README.md). It uses all 40 original design IDs and the raw native predictions and their Monte Carlo errors. The fit covers 17 measurements and 206 bins.
 

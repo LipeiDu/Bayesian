@@ -12,6 +12,7 @@ import yaml
 
 from bayesian import data_IO
 from examples.inference.models import DATASETS, DISC_MATRIX, LINEAR_MATRIX, LinearEmulator, X, discrepancy_data
+from examples.inference.synthetic_soft_prior import write_soft_prior
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,19 +70,28 @@ def prepare(config_file, output_dir=None, sampler=None):
     config["output_dir"] = str(output)
     config["observable_table_dir"] = config["observable_config_dir"] = str(output)
     config["analyses"] = {name: deepcopy(analysis) for name, analysis in config["analyses"].items()}
+    synthetic = []
     for analysis in config["analyses"].values():
         settings = analysis["parameters"]["mcmc"]
         if sampler:
             settings["mcmc_package"] = sampler
         sequential = settings.get("sequential_inference", {})
-        if sequential.get("enabled"):
+        if sequential.get("enabled") and "soft_density_model_file" in sequential:
             path = Path(sequential["soft_density_model_file"])
             sequential["soft_density_model_file"] = (
                 str((config_file.parent / path).resolve()) if not path.is_absolute() else str(path)
             )
             if not Path(sequential["soft_density_model_file"]).is_file():
                 raise FileNotFoundError(sequential["soft_density_model_file"])
+        elif sequential.get("enabled"):
+            synthetic.append(sequential)
     output.mkdir(parents=True)
+    fixtures = {}
+    for settings in synthetic:
+        kind = settings["soft_density_model_type"]
+        if kind not in fixtures:
+            fixtures[kind] = write_soft_prior(output, kind)
+        settings["soft_density_model_file"] = str(fixtures[kind])
     recipe = config["example"]
     for name in config["analyses"]:
         observations, emulators = _inputs(

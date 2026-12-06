@@ -19,6 +19,9 @@ def main():
     parser.add_argument("--seed", type=int, default=314159)
     parser.add_argument("--smoke-test", action="store_true", help="Use a short emcee integration check.")
     args = parser.parse_args()
+    if not recipe.is_file():
+        parser.error("This archived sensitivity run needs the local corrected-all40 recipe. "
+                     "Use jetscape-bayesian-workflows for the paper analysis.")
 
     config = yaml.safe_load(recipe.read_text())
     params = config["analyses"]["reduced_soft_hard"]["parameters"]
@@ -37,7 +40,10 @@ def main():
     settings["random_seed"] = args.seed
     prior = settings["sequential_inference"]
     prior["enabled"] = args.target == "sequential"
-    prior["soft_density_model_file"] = str((recipe.parent / prior["soft_density_model_file"]).resolve())
+    density = (recipe.parent / prior["soft_density_model_file"]).resolve()
+    if prior["enabled"] and not density.is_file():
+        parser.error(f"Missing soft prior for the sequential target: {density}")
+    prior["soft_density_model_file"] = str(density)
     if args.smoke_test:
         settings.update(mcmc_package="emcee", n_walkers=12, n_burn_steps=20, n_sampling_steps=20)
     for name in ("observable_table_dir", "observable_config_dir"):

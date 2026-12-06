@@ -1,6 +1,9 @@
-"""Versioned soft-density artifacts with an exact, inexpensive hard likelihood."""
+"""Synthetic soft-density artifacts with an exact, inexpensive hard likelihood."""
 
+import atexit
 import pickle
+import shutil
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,21 +13,24 @@ import yaml
 
 from bayesian import mcmc
 from bayesian.sequential.config import SequentialInferenceConfig
+from examples.inference.synthetic_soft_prior import write_soft_prior
 from tests.sampler_examples import build_gaussian_example
 
-ROOT = Path(__file__).resolve().parents[1]
 BOUNDS = np.array([[0.5, 1.5], [10.0, 20.0]])
 MEASUREMENT = np.array([0.32, 1.08])
 UNCERTAINTY = np.sqrt(np.array([0.025, 0.15]) ** 2 + np.array([0.015, 0.03]) ** 2)
 
 
+@lru_cache(maxsize=2)
+def _synthetic_artifact(model_type):
+    directory = Path(tempfile.mkdtemp(prefix="bayesian-soft-prior-test-"))
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    return write_soft_prior(directory, model_type)
+
+
 def artifact_config(model_type, power=1.0):
-    files = {
-        "gaussian_kde": "projected_soft_kde_2d/kde_soft_posterior_2d.pkl",
-        "torch_realnvp_2d": "projected_soft_flow_2d/flow_soft_posterior_2d.pt",
-    }
     return SequentialInferenceConfig(
-        soft_density_model_file=ROOT / "data" / "sequential_priors" / files[model_type],
+        soft_density_model_file=_synthetic_artifact(model_type),
         soft_density_model_type=model_type,
         soft_parameter_names=("nucleon_width", "normalization"),
         alpha_parameter_name="AlphaS",

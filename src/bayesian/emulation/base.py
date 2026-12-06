@@ -392,9 +392,13 @@ class ConcreteEmulatorConfig:
     @property
     def per_bin_gpr_recipe(self) -> dict[str, Any] | None:
         gpr = self.settings.get("GPR", {})
-        if gpr.get("independent_bins", False):
-            return {"GPR": gpr, "kernels": self.active_kernels}
-        return None
+        if not gpr.get("independent_bins", False):
+            if gpr.get("use_mc_variance", False) or gpr.get("predict_latent", False):
+                raise ValueError("MC training variance and latent prediction require independent-bin GPs.")
+            return None
+        if self.n_pc is not None:
+            raise ValueError("Independent-bin GPs require PCA to be disabled.")
+        return {"GPR": gpr, "kernels": self.active_kernels}
 
 
 @attrs.define

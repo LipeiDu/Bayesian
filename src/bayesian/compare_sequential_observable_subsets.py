@@ -1,7 +1,7 @@
 """Compatibility imports and forwarding entry point for a study-owned command.
 
-Numerical helpers remain in bayesian.diagnostics; the CLI recipe belongs to
-STAT_soft_hard. See docs/development/ownership.md for installation and ownership.
+Numerical helpers remain in bayesian.diagnostics; the CLI recipe belongs to the
+study companion. See docs/development/ownership.md for installation and ownership.
 """
 
 import warnings
@@ -38,8 +38,8 @@ def main():
     except ModuleNotFoundError as error:
         if error.name != "stat_bayesian_tools":
             raise
-        message = ("This study CLI moved to STAT_soft_hard/supporting_workflows/bayesian_backend_tools. "
-                   "Add that directory to PYTHONPATH; see docs/development/ownership.md.")
+        message = ("This study CLI moved out of the backend. Use the study companion (jetscape-bayesian-workflows), "
+                   "or put a stat_bayesian_tools package on PYTHONPATH; see docs/development/ownership.md.")
         raise SystemExit(message) from error
     command.main()
 

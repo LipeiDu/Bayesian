@@ -33,7 +33,7 @@ an implementation error.
 - [Sequential inference](#sequential-inference)
 - [Multistep inference](#multistep-inference)
 - [Validation and outputs](#validation-and-outputs)
-- [Versioned inputs](#versioned-inputs)
+- [Analysis inputs and generated files](#analysis-inputs-and-generated-files)
 
 ## Setup and examples
 
@@ -47,8 +47,9 @@ analytic emulators. They require no JETSCAPE simulation run. See
 Use a source checkout and Python 3.10. The tested requirements are in
 [examples/inference/requirements.txt](../examples/inference/requirements.txt).
 These demonstrations use the emulator prediction protocol and do not need
-GPflow, PyMC, simulation outputs, or a private research checkout. The sequential
-examples use the versioned projected-soft artifacts already under `data/`.
+GPflow, PyMC, simulation outputs, or a private research checkout. The example
+preparer generates synthetic KDE and flow artifacts. It also accepts an
+explicit soft-density file in a sequential recipe when an analysis supplies one.
 
 ```bash
 python3.10 -m venv .venv
@@ -461,7 +462,7 @@ python -m pytest -p no:cacheprovider --tb=short -q
 
 Warnings are errors in the pytest configuration. The checks do not require
 study posteriors, private command packages, a JETSCAPE installation, or a GPU.
-They use the tracked table fixture and projected-soft artifacts where indicated.
+The table writer, smoothing and soft-prior tests generate synthetic inputs.
 The public recipes exercise both emcee and pocoMC.
 
 The 2026-11-19 validation after canonical-import cleanup passed **247 tests in 549.16 seconds**,
@@ -563,15 +564,15 @@ sensitivity studies have separate ownership; see
 [component ownership](development/ownership.md). Public examples and generic
 regression tests remain maintained here.
 
-## Versioned inputs
+## Analysis inputs and generated files
 
-
-This directory contains compact, versioned inputs required to reproduce the reduced soft-hard Bayesian analyses. Large generated products such as trained emulators, MCMC chains, and posterior files remain under `output/` and are intentionally ignored by Git.
-
-- `emulator_input_tables/20260401/` contains the reduced-design experimental data, design points, and model predictions used to initialize the hard-observable emulators.
-- `sequential_priors/` contains immutable copies of the validated projected-soft KDE and normalizing-flow artifacts consumed by the Bayesian sequential runs.
-
-Treat these files as input snapshots. If an input changes, add a new dated or versioned directory rather than silently replacing an existing snapshot.
+Native examples and backend tests generate their fixtures locally. Supply the
+observable tables, design points, and input densities specified by the YAML
+when running an analysis on real data. Generated emulators, chains, and
+posteriors belong under the ignored `output/` directory or an explicit run
+directory. The study companion documents the corrected soft–hard input
+bundle and its paper recipe. See [component ownership](development/ownership.md)
+for the development branch’s archived study materials.
 
 ## Fast and complete checks
 
@@ -581,3 +582,31 @@ Treat these files as input snapshots. If an input changes, add a new dated or ve
 Baseline preparation and verification use the same commands as the component examples with `case=baseline`.
 
 The examples are source-checkout tools; the root `examples` package also needs to be importable. The checked environment does not contain the configured PDM build backend, so editable installation has not been established as a replacement for the documented `PYTHONPATH` setup.
+
+## Active kernel selection and saved caches
+
+Emulator groups select kernel components through `kernels.active`. Other kernel
+parameter blocks can remain in the configuration without being fitted. Select
+exactly one of `matern` and `rbf`. The fitter constructs that base kernel first
+and adds any selected `constant` and `noise` components in their listed order.
+
+A selector correction in commit `6926f24` fixes group configurations that previously
+iterated over inactive definitions. A trailing inactive `rbf` definition could
+replace the intended Matérn-plus-noise kernel. Inspect the saved GP's `kernel`
+and `kernel_` to identify the constructor and fitted kernel of an existing run.
+The YAML selection alone does not establish what a historical cache contains.
+Use a fresh output/cache directory when refitting after this correction; existing
+pickle caches are reused unless explicitly retrained. Preserve historical chains
+with their original emulator caches and provenance.
+
+In a no-PCA fit, the optional `GPR.random_seed` is the seed for the first
+observable in the group's sorted order. Each following observable increments the
+seed by one. All bins in that observable use that seed in independent-bin fits.
+Omit the setting to keep the default optimizer behavior.
+
+Set `GPR.independent_bins: true` with `n_pc: null` to fit one GP per observable
+bin. In that mode, `GPR.use_mc_variance` adds the squared native Monte Carlo
+errors to the training diagonal, and `GPR.predict_latent` removes the fitted
+white contribution from the predictive variance while retaining it during
+training. The backend checks the independent-bin recipe when opening saved
+emulator caches, including when deciding whether to reuse them during fitting.

@@ -107,10 +107,6 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
     recipe = config.per_bin_gpr_recipe
     use_mc_variance = gpr.get("use_mc_variance", False)
     predict_latent = gpr.get("predict_latent", False)
-    if recipe is not None and config.n_pc is not None:
-        raise ValueError("Independent-bin GPs require PCA to be disabled.")
-    if recipe is None and (use_mc_variance or predict_latent):
-        raise ValueError("MC training variance and latent prediction require independent-bin GPs.")
 
     # Check if emulator already exists
     if config.emulation_outputfile.exists():
@@ -118,8 +114,7 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
             config.emulation_outputfile.unlink()
             logger.info(f'Removed {config.emulation_outputfile}')
         else:
-            if recipe is not None:
-                emulation_base.read_emulators(config)
+            emulation_base.read_emulators(config)
             logger.info(f'Emulators already exist: {config.emulation_outputfile} (to force retrain, set force_retrain: True)')
             return {}
 
@@ -136,12 +131,12 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
     # --- CASE 1: PCA is DISABLED ---
     if config.n_pc is None:
         logger.info("PCA is OFF...")
-        logger.info("Training one emulator per observable slice")
         slices = config.observable_slices
-        logger.info(f"Training {len(slices)} emulators")
-        if slices is None:
-            raise ValueError("[fit_emulator_group] PCA is off, but observable_slices is not defined.")
+        if not slices:
+            raise ValueError("A no-PCA emulator group requires at least one observable slice.")
+        logger.info(f"Training emulators for {len(slices)} observable slices")
 
+        seed = gpr.get("random_seed")
         if recipe is not None:
             variance = None
             if use_mc_variance:
@@ -152,7 +147,6 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
                 if error.shape != Y.shape or not np.isfinite(error).all() or (error < 0).any():
                     raise ValueError("Native MC errors must match the prediction matrix and be finite and nonnegative.")
                 variance = error**2
-            seed = gpr.get("random_seed")
             emulators = []
             for index, observable in enumerate(slices):
                 models = []
@@ -167,11 +161,12 @@ def fit_emulator_group(config: emulation_base.ConcreteEmulatorConfig) -> dict[st
             return {"emulators": emulators, "per_bin_gpr_recipe": recipe}
 
         emulators = []
-        for s in slices:
+        for index, s in enumerate(slices):
             y_slice = Y[:, s]
             emulator = sklearn_gaussian_process.GaussianProcessRegressor(kernel=kernel,
                                                                           alpha=config.alpha,
                                                                           n_restarts_optimizer=config.n_restarts,
+                                                                          random_state=None if seed is None else seed + index,
                                                                           copy_X_train=False)
             emulator.fit(design, y_slice)
             emulators.append(emulator)

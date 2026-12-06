@@ -16,13 +16,14 @@ An underscore-prefixed implementation helper is not a stable external API.
 | Reduced soft-hard production/reproduction recipes | `jetscape-bayesian-workflows` | Study workflow and artifact provenance |
 | Study-only diagnostic CLI defaults and research paths | `STAT_soft_hard/supporting_workflows/bayesian_backend_tools/stat_bayesian_tools/` | Private research workspace, separately tracked |
 | Scientific interpretation and sensitivity studies | `STAT_soft_hard` | Private project documentation and results |
-| Detailed backend debugging history and engineering figures | `heavy-ion-research/infrastructure/bayesian-backend-review/2026-11-19/` | Private engineering record and full illustrated review |
+| Detailed backend debugging history and engineering figures | `heavy-ion-research/projects/STAT_soft_hard/archives/backend-review/2026-11-19/` | Private engineering record and full illustrated review |
 
 The historical configs outside `config/examples/` retain their original role in
-archived study reproduction and regression coverage. They are not portable
-quickstarts. The companion owns the production recipe; the frozen table and
-soft-density inputs remain versioned here until their distribution is managed
-by a separate, versioned artifact release. Original history is preserved.
+archived study reproduction. Start with the [native examples](../../README.md)
+for a portable checkout. The companion owns the paper recipe and the versioned
+input-bundle contract. The existing development history carries frozen study
+artifacts for provenance. New study inputs under `data/` are ignored by
+default. For distribution, supply the companion with an approved input bundle.
 
 ## Study command migration
 
@@ -60,7 +61,7 @@ guide contains the executable test commands; the private review records the
 full debugging sequence, study verification, and internal discussion.
 
 The detailed engineering review is maintained privately in
-`heavy-ion-research/infrastructure/bayesian-backend-review/2026-11-19/`.
+`heavy-ion-research/projects/STAT_soft_hard/archives/backend-review/2026-11-19/`.
 
 ## Preserved branches
 
@@ -88,3 +89,12 @@ Use `bayesian.diagnostics.<name>` or `bayesian.sequential.config`, `.prior`, `.f
 and `.export`. Internal code and regular tests use these canonical imports.
 Only compatibility tests intentionally import the old names. No removal release
 is scheduled yet; existing external callers retain compatibility.
+
+## Backend consolidation
+
+Maintain reusable backend changes on `codex/inference-components`. This branch
+includes the emulator safeguards, configured optimizer seeding, generated test
+fixtures and synthetic native examples reviewed on `codex/source-only`.
+The source-only branch retains the earlier release snapshot. The study companion
+continues to use its exact tested backend pin. Historical input tables, prior
+artifacts and study configurations remain tracked on this branch.

@@ -51,6 +51,29 @@ def test_invalid_active_kernel_selection_fails(tmp_path, active):
         config(tmp_path, active).active_kernels
 
 
+@pytest.mark.parametrize("setting", ["use_mc_variance", "predict_latent"])
+def test_shared_cached_gp_rejects_independent_bin_options(tmp_path, setting):
+    cfg = config(tmp_path, ['matern', 'noise'])
+    base.write_emulators(cfg, {"emulators": []})
+    cfg.settings["GPR"][setting] = True
+    with pytest.raises(ValueError, match="require independent-bin GPs"):
+        base.read_emulators(cfg)
+
+
+@pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
+def test_shared_gp_uses_successive_observable_seeds(tmp_path, monkeypatch):
+    cfg = config(tmp_path, ["rbf", "constant", "noise"])
+    cfg.settings["GPR"]["random_seed"] = 314159
+    cfg.observable_slices = [slice(0, 2), slice(2, 3)]
+    design = np.array([[0., .2], [.5, .4], [1., .8]])
+    predictions = np.array([[.2, .7, .2], [.4, .8, .4], [.3, .45, .3]])
+    monkeypatch.setattr(base.data_IO, "predictions_matrix_from_h5", lambda *a, **k: predictions)
+    monkeypatch.setattr(base.data_IO, "design_array_from_h5", lambda *a, **k: design)
+    models = sk_learn.fit_emulator_group(cfg)["emulators"]
+    assert [model.random_state for model in models] == [314159, 314160]
+    np.testing.assert_array_equal(models[0].y_train_, predictions[:, :2])
+
+
 @pytest.mark.filterwarnings('ignore::sklearn.exceptions.ConvergenceWarning')
 def test_independent_bins_use_native_errors_and_predict_latent(tmp_path, monkeypatch):
     cfg = config(tmp_path, ['noise', 'matern', 'constant'])
@@ -77,5 +100,8 @@ def test_independent_bins_use_native_errors_and_predict_latent(tmp_path, monkeyp
     reloaded = base.read_emulators(cfg)
     np.testing.assert_array_equal(reloaded["emulators"][0].predict(design), means)
     cfg.settings["GPR"]["predict_latent"] = False
+    with pytest.raises(ValueError, match="recipe does not match"):
+        sk_learn.fit_emulator_group(cfg)
+    cfg.settings["GPR"].update(independent_bins=False, use_mc_variance=False)
     with pytest.raises(ValueError, match="recipe does not match"):
         sk_learn.fit_emulator_group(cfg)
